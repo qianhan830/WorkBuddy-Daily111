@@ -19,7 +19,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # 国内 + 国际版串行执行，账号多时耗时更长
+    timeout-minutes: 120  # 6 个账号串行实跑约 58 分钟，60 会掐掉汇总与推送
     env:
       TZ: Asia/Shanghai   # runner 默认 UTC：不加会把日志时间与补签日期算错一天
     steps:
