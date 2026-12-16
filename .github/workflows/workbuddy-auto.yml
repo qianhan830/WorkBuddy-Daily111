@@ -1,0 +1,71 @@
+name: WorkBuddy Auto Schedule
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_now:
+        description: "test: dispatch workbuddy.yml immediately"
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+
+concurrency:
+  group: workbuddy-auto
+  cancel-in-progress: false
+
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Wait until next run slot and dispatch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NOW: ${{ inputs.run_now }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime, os, subprocess, time, sys
+
+          # 目标时段（UTC）：23:17 = 北京 07:17，04:17 = 北京 12:17，15:37 = 北京 23:37
+          SLOTS = [(4, 17), (15, 37), (23, 17)]
+          GRACE = 600          # 到点后 10 分钟内启动也算有效，直接触发
+          MAX_SLEEP = 5 * 3600 # 单次 job 最长 6 小时，链式跳跃不超过 5 小时
+
+          if os.environ.get("RUN_NOW", "").lower() == "true":
+              subprocess.run(["gh", "workflow", "run", "workbuddy.yml", "--ref", "main"], check=True)
+              print("test: dispatched workbuddy.yml immediately", flush=True)
+              sys.exit(0)
+
+          now = time.time()
+          utcnow = datetime.datetime.now(datetime.timezone.utc)
+          candidates = []
+          for day in range(-1, 3):
+              d = (utcnow + datetime.timedelta(days=day)).date()
+              for h, m in SLOTS:
+                  t = datetime.datetime(d.year, d.month, d.day, h, m, tzinfo=datetime.timezone.utc)
+                  candidates.append(t.timestamp())
+          target = min(t for t in candidates if t > now - GRACE)
+          wait = max(0.0, target - now)
+          print(f"now={datetime.datetime.fromtimestamp(now, datetime.timezone.utc)} target={datetime.datetime.fromtimestamp(target, datetime.timezone.utc)} wait={wait:.0f}s", flush=True)
+
+          if wait > MAX_SLEEP:
+              time.sleep(MAX_SLEEP)
+              subprocess.run(["gh", "workflow", "run", "workbuddy-auto.yml", "--ref", "main"], check=True)
+              print("bridged to next dispatcher", flush=True)
+          else:
+              time.sleep(wait)
+              for attempt in range(3):
+                  r = subprocess.run(["gh", "workflow", "run", "workbuddy.yml", "--ref", "main"])
+                  if r.returncode == 0:
+                      break
+                  time.sleep(10)
+                  if attempt == 2:
+                      sys.exit(1)
+              print("dispatched workbuddy.yml", flush=True)
+              subprocess.run(["gh", "workflow", "run", "workbuddy-auto.yml", "--ref", "main"], check=True)
+              print("chained next dispatcher", flush=True)
+          PY
