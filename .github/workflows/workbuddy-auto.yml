@@ -36,7 +36,7 @@ jobs:
           MAX_SLEEP = 5 * 3600 # 单次 job 最长 6 小时，链式跳跃不超过 5 小时
 
           if os.environ.get("RUN_NOW", "").lower() == "true":
-              subprocess.run(["gh", "workflow", "run", "workbuddy.yml", "--ref", "main"], check=True)
+              subprocess.run(["gh", "workflow", "run", "workbuddy.yml", "--ref", "main", "-R", "qianhan830/WorkBuddy-Daily111"], check=True)
               print("test: dispatched workbuddy.yml immediately", flush=True)
               sys.exit(0)
 
@@ -54,18 +54,18 @@ jobs:
 
           if wait > MAX_SLEEP:
               time.sleep(MAX_SLEEP)
-              subprocess.run(["gh", "workflow", "run", "workbuddy-auto.yml", "--ref", "main"], check=True)
+              subprocess.run(["gh", "workflow", "run", "workbuddy-auto.yml", "--ref", "main", "-R", "qianhan830/WorkBuddy-Daily111"], check=True)
               print("bridged to next dispatcher", flush=True)
           else:
               time.sleep(wait)
               for attempt in range(3):
-                  r = subprocess.run(["gh", "workflow", "run", "workbuddy.yml", "--ref", "main"])
+                  r = subprocess.run(["gh", "workflow", "run", "workbuddy.yml", "--ref", "main", "-R", "qianhan830/WorkBuddy-Daily111"])
                   if r.returncode == 0:
                       break
                   time.sleep(10)
                   if attempt == 2:
                       sys.exit(1)
               print("dispatched workbuddy.yml", flush=True)
-              subprocess.run(["gh", "workflow", "run", "workbuddy-auto.yml", "--ref", "main"], check=True)
+              subprocess.run(["gh", "workflow", "run", "workbuddy-auto.yml", "--ref", "main", "-R", "qianhan830/WorkBuddy-Daily111"], check=True)
               print("chained next dispatcher", flush=True)
           PY
